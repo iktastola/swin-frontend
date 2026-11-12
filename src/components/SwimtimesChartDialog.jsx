@@ -55,7 +55,7 @@ export default function SwimtimesChartDialog({ open, onOpenChange, times, event,
       .sort((a, b) => new Date(a.date) - new Date(b.date))
       .map((t, i) => ({
         order: i,
-        date: new Date(t.date),
+        date: new Date(t.date).getTime(),
         time_seconds: t.time_seconds,
         timeLabel: formatTime(t.time_seconds),
       }));
@@ -82,6 +82,18 @@ export default function SwimtimesChartDialog({ open, onOpenChange, times, event,
       pctFirstBest: pct(deltaFirstBest, first.time_seconds),
       pctFirstLast: pct(deltaFirstLast, first.time_seconds),
     };
+  }, [series]);
+
+  const dateDomain = useMemo(() => {
+    if (series.length === 0) return [0, 0];
+    const values = series.map((s) => s.date);
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    if (min === max) {
+      const day = 24 * 60 * 60 * 1000;
+      return [min - day, max + day];
+    }
+    return [min, max];
   }, [series]);
 
   const domain = useMemo(() => {
@@ -123,6 +135,9 @@ export default function SwimtimesChartDialog({ open, onOpenChange, times, event,
                 <CartesianGrid vertical={false} />
                 <XAxis
                   dataKey="date"
+                  type="number"
+                  scale="time"
+                  domain={dateDomain}
                   tickFormatter={(v) => format(v, "dd MMM yy", { locale: es })}
                   tickLine={false}
                   axisLine={false}
