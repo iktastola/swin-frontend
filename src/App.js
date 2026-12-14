@@ -6,7 +6,7 @@ import axios from "axios";
 import { toast } from "sonner";
 import Login from "@/pages/Login";
 import { Toaster } from "@/components/ui/sonner";
-import { API_URL as API } from "@/lib/api";
+import { API_URL as API, isNetworkOrServerError, wakeBackend } from "@/lib/api";
 
 const SwimmerDashboard = lazy(() => import("@/pages/SwimmerDashboard"));
 const CoachDashboard = lazy(() => import("@/pages/CoachDashboard"));
@@ -18,33 +18,54 @@ function App() {
     const saved = localStorage.getItem('user');
     return token && saved ? JSON.parse(saved) : null;
   });
+  const [waking, setWaking] = useState(false);
 
   useEffect(() => {
     const token = localStorage.getItem('token');
     if (!token) return;
 
-    // Validar token en background. Si el token es válido, actualizamos los
-    // datos del usuario (podrían haber cambiado en el servidor). Si no,
-    // limpiamos la sesión. Importante: comprobamos que el token siga en
-    // localStorage antes de actualizar el state para no sobreescribir un
-    // logout que el usuario haya hecho durante la espera.
-    axios
-      .get(`${API}/users/me`, { timeout: 60000 })
-      .then((res) => {
-        if (localStorage.getItem('token')) {
-          setUser(res.data);
-          localStorage.setItem('user', JSON.stringify(res.data));
-        }
-      })
-      .catch((error) => {
-        if (error.response?.status === 401) {
-          localStorage.removeItem('token');
-          localStorage.removeItem('user');
-          setUser(null);
-        } else {
+    let cancelled = false;
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    const validateSession = async () => {
+      for (let attempt = 0; attempt < 6 && !cancelled; attempt++) {
+        try {
+          const res = await axios.get(`${API}/users/me`, { timeout: 60000 });
+          if (cancelled) return;
+          if (localStorage.getItem('token')) {
+            setUser(res.data);
+            localStorage.setItem('user', JSON.stringify(res.data));
+          }
+          setWaking(false);
+          return;
+        } catch (error) {
+          if (cancelled) return;
+          if (error.response?.status === 401) {
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+            setUser(null);
+            setWaking(false);
+            return;
+          }
+          if (isNetworkOrServerError(error)) {
+            setWaking(true);
+            wakeBackend();
+            await wait(Math.min(3000 * (attempt + 1), 15000));
+            continue;
+          }
           toast.error("Error de conexión, inténtalo de nuevo");
+          setWaking(false);
+          return;
         }
-      });
+      }
+      if (!cancelled) {
+        setWaking(false);
+        toast.error("El servidor está tardando en responder. Recarga en unos segundos.");
+      }
+    };
+
+    validateSession();
+    return () => { cancelled = true; };
   }, []);
 
   // Interceptor global: cualquier 401 (token caducado/inválido) expulsa al
@@ -93,6 +114,11 @@ function App() {
 
   return (
     <div className="App">
+      {waking && user && (
+        <div className="fixed top-0 left-0 right-0 z-50 bg-amber-50 border-b border-amber-200 text-amber-800 text-sm text-center py-2 px-4">
+          Despertando el servidor, un momento...
+        </div>
+      )}
       <BrowserRouter>
         <Suspense fallback={
           <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-emerald-50 to-teal-50">

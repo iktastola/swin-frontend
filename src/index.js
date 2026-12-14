@@ -10,6 +10,12 @@ const queryClient = new QueryClient({
     queries: {
       staleTime: 30_000,
       refetchOnWindowFocus: true,
+      refetchOnReconnect: true,
+      retry: (failureCount, error) => {
+        if (error?.response?.status === 401) return false;
+        return failureCount < 4;
+      },
+      retryDelay: (attempt) => Math.min(2000 * 2 ** attempt, 15000),
     },
   },
 });

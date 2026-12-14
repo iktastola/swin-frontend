@@ -20,6 +20,10 @@ const COLLECTIONS = {
   EHMinimas: { label: "Mínimas Euskal Herria" },
 };
 
+const SEASON_LABELS = {
+  BizkaiaMinimas: "Temporada 2026-2027",
+};
+
 const STYLES = ["Libre", "Espalda", "Braza", "Mariposa", "Estilos"];
 
 const CATEGORY_ORDER = [
@@ -250,7 +254,31 @@ export default function MinimasTables({ swimmerId }) {
     : highlightKey?.startsWith("fem_")
       ? "fem"
       : null;
-  const activeHighlight = highlightKey?.startsWith(`${gender}_`) ? highlightKey : null;
+  const activeHighlight = useMemo(() => {
+    if (!highlightKey?.startsWith(`${gender}_`)) return null;
+    const keys = [];
+    rows.forEach((row) => {
+      Object.keys(flattenTimes(row)).forEach((key) => {
+        if (key.startsWith(`${gender}_`) && !keys.includes(key)) keys.push(key);
+      });
+    });
+    if (keys.includes(highlightKey)) return highlightKey;
+    if (highlightKey.endsWith('_abs')) {
+      const alt = `${highlightKey}_1`;
+      if (keys.includes(alt)) return alt;
+    } else if (highlightKey.endsWith('_abs_1')) {
+      const alt = highlightKey.slice(0, -2);
+      if (keys.includes(alt)) return alt;
+    } else if (highlightKey.endsWith('_abs_jov')) {
+      const a1 = `${highlightKey}_1`; const a2 = `${highlightKey}_2`;
+      if (keys.includes(a1)) return a1;
+      if (keys.includes(a2)) return a2;
+    } else if (highlightKey.endsWith('_abs_jov_1') || highlightKey.endsWith('_abs_jov_2')) {
+      const base = highlightKey.replace(/_[12]$/, '');
+      if (keys.includes(base)) return base;
+    }
+    return highlightKey;
+  }, [highlightKey, gender, rows]);
 
   useEffect(() => {
     if (!collection) return;
@@ -311,6 +339,9 @@ export default function MinimasTables({ swimmerId }) {
           <DialogHeader>
             <DialogTitle className="text-xl text-gray-900">
               {collectionInfo?.label}
+              {collection && SEASON_LABELS[collection] && (
+                <span className="ml-2 text-sm font-medium text-gray-500">({SEASON_LABELS[collection]})</span>
+              )}
             </DialogTitle>
             <DialogDescription>
               Consulta las marcas mínimas por categoría.

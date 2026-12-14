@@ -5,7 +5,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
 import axios from "axios";
-import { API_URL as API } from "@/lib/api";
+import { API_URL as API, isNetworkOrServerError, wakeBackend } from "@/lib/api";
 import { Waves, Mail, Lock } from "lucide-react";
 
 export default function Login({ onLogin }) {
@@ -15,10 +15,8 @@ export default function Login({ onLogin }) {
   const [slowHint, setSlowHint] = useState(false);
   const slowTimerRef = useRef(null);
 
-  // Pre-calentamiento: despertar el backend mientras el usuario teclea
-  // credenciales, para que el login no coincida con el cold start.
   useEffect(() => {
-    axios.get(`${API}/health`, { timeout: 60000 }).catch(() => {});
+    wakeBackend();
   }, []);
 
   const handleSubmit = async (e) => {
@@ -26,19 +24,33 @@ export default function Login({ onLogin }) {
     setLoading(true);
     setSlowHint(false);
 
-    // Si tarda más de 5s, mostrar aviso de cold start
     slowTimerRef.current = setTimeout(() => setSlowHint(true), 5000);
 
     try {
-      const response = await axios.post(`${API}/auth/login`, {
-        email,
-        password,
-      });
+      let response;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          response = await axios.post(`${API}/auth/login`, { email, password }, { timeout: 60000 });
+          break;
+        } catch (err) {
+          if (attempt < 2 && isNetworkOrServerError(err)) {
+            setSlowHint(true);
+            wakeBackend();
+            await new Promise((r) => setTimeout(r, 4000 * (attempt + 1)));
+            continue;
+          }
+          throw err;
+        }
+      }
 
       toast.success("¡Bienvenido!");
       onLogin(response.data.user, response.data.token);
     } catch (error) {
-      toast.error(error.response?.data?.detail || "Error al iniciar sesión");
+      if (isNetworkOrServerError(error)) {
+        toast.error("El servidor está arrancando. Espera unos segundos y vuelve a intentarlo.");
+      } else {
+        toast.error(error.response?.data?.detail || "Error al iniciar sesión");
+      }
     } finally {
       clearTimeout(slowTimerRef.current);
       setLoading(false);
