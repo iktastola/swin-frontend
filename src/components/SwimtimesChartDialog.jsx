@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Line, LineChart, XAxis, YAxis, CartesianGrid } from "recharts";
 import { TrendingDown, Trophy } from "lucide-react";
 import { format } from "date-fns";
@@ -18,6 +18,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const formatTime = (seconds) => {
   if (seconds === null || seconds === undefined) return "-";
@@ -32,25 +33,45 @@ const pct = (delta, base) => {
   return `${(delta / base * 100).toFixed(2)}%`;
 };
 
+const poolOf = (t) => (t?.piscina_metros === 50 ? 50 : 25);
+
 export default function SwimtimesChartDialog({ open, onOpenChange, times, event, swimmerName }) {
   const chartConfig = {
     time: { label: "Tiempo", color: "#278D33" },
   };
 
-  // Datos de evolución: todos los tiempos oficiales del mismo evento,
+  const poolStats = useMemo(() => {
+    const stats = { 25: 0, 50: 0 };
+    if (!times || !event) return stats;
+    times.forEach((t) => {
+      const sameEvent =
+        t.swimmer_id === event.swimmer_id &&
+        String(t.distance) === String(event.distance) &&
+        t.style === event.style;
+      if (sameEvent && t.oficial !== false) stats[poolOf(t)] += 1;
+    });
+    return stats;
+  }, [times, event]);
+
+  const [pool, setPool] = useState(() => {
+    if (event?.piscina_metros === 25 || event?.piscina_metros === 50) return String(event.piscina_metros);
+    if (poolStats[25] > 0) return "25";
+    if (poolStats[50] > 0) return "50";
+    return "25";
+  });
+
+  // Datos de evolución: tiempos oficiales del mismo evento y piscina,
   // ordenados por fecha ascendente.
   const series = useMemo(() => {
     if (!times || !event) return [];
+    const selectedPool = Number(pool);
     return times
       .filter((t) => {
         const sameEvent =
           t.swimmer_id === event.swimmer_id &&
           String(t.distance) === String(event.distance) &&
           t.style === event.style;
-        const samePool = event.piscina_metros != null
-          ? t.piscina_metros === event.piscina_metros
-          : true;
-        return sameEvent && samePool && t.oficial !== false;
+        return sameEvent && poolOf(t) === selectedPool && t.oficial !== false;
       })
       .sort((a, b) => new Date(a.date) - new Date(b.date))
       .map((t, i) => ({
@@ -59,7 +80,7 @@ export default function SwimtimesChartDialog({ open, onOpenChange, times, event,
         time_seconds: t.time_seconds,
         timeLabel: formatTime(t.time_seconds),
       }));
-  }, [times, event]);
+  }, [times, event, pool]);
 
   const summary = useMemo(() => {
     if (series.length === 0) return null;
@@ -114,13 +135,19 @@ export default function SwimtimesChartDialog({ open, onOpenChange, times, event,
           </DialogTitle>
           <DialogDescription>
             {swimmerName || ""} — {event?.style} {event?.distance != null ? `${event.distance}m` : ""}
-            {event?.piscina_metros != null ? ` · Piscina ${event.piscina_metros}m` : ""}
           </DialogDescription>
         </DialogHeader>
 
+        <Tabs value={pool} onValueChange={setPool} className="w-full">
+          <TabsList className="grid w-full grid-cols-2">
+            <TabsTrigger value="25">Piscina 25m ({poolStats[25]})</TabsTrigger>
+            <TabsTrigger value="50">Piscina 50m ({poolStats[50]})</TabsTrigger>
+          </TabsList>
+        </Tabs>
+
         {series.length === 0 ? (
           <div className="py-12 text-center text-gray-500">
-            No hay tiempos oficiales suficientes para este evento.
+            No hay tiempos oficiales suficientes para este evento en piscina {pool}m.
           </div>
         ) : (
           <div className="space-y-4">
