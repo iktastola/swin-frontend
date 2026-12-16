@@ -18,6 +18,7 @@ import { User as UserIcon } from "lucide-react";
 import EditProfileDialog from "@/components/EditProfileDialog";
 import AuditTool from "@/components/AuditTool";
 import MinimasTables from "@/components/MinimasTables";
+import ClubBestsDialog from "@/components/ClubBestsDialog";
 
 
 const DISTANCES = [50, 100, 200, 400, 800, 1500];
@@ -253,6 +254,7 @@ export default function CoachDashboard({ user, onLogout, onUserUpdate }) {
                 <CardTitle className="text-2xl text-gray-900">Tiempos de Natación</CardTitle>
                 <div className="flex flex-wrap items-center gap-2">
                   <MinimasTables swimmerId={selectedSwimmer} />
+                  <ClubBestsDialog swimmers={swimmers} allTimes={allTimes} />
                   <Button
                     onClick={() => setShowAddDialog(true)}
                     className="bg-[#278D33] hover:bg-[#1f6b28] text-white"

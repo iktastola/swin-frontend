@@ -24,6 +24,7 @@ import EditProfileDialog from "@/components/EditProfileDialog";
 import AuditTool from "@/components/AuditTool";
 import MinimasImportTool from "@/components/MinimasImportTool";
 import MinimasTables from "@/components/MinimasTables";
+import ClubBestsDialog from "@/components/ClubBestsDialog";
 import SepaPanel from "@/components/SepaPanel";
 
 
@@ -340,6 +341,7 @@ export default function AdminDashboard({ user, onLogout, onUserUpdate }) {
                     <CardTitle className="text-2xl text-gray-900">Gestión de Tiempos</CardTitle>
                     <div className="flex flex-wrap items-center gap-2">
                       <MinimasTables swimmerId={selectedSwimmer} />
+                      <ClubBestsDialog swimmers={swimmers} allTimes={allTimes} />
                       <Button
                         onClick={() => setShowAddTimeDialog(true)}
                         className="bg-[#278D33] hover:bg-[#1f6b28] text-white"
